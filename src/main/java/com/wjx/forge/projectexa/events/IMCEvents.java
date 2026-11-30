@@ -1,6 +1,7 @@
 package com.wjx.forge.projectexa.events;
 
 import com.wjx.forge.projectexa.Main;
+import com.wjx.forge.projectexa.integrations.ProjectEIntegrationExtension;
 import com.wjx.forge.projectexa.integrations.goety.GoetyIntegration;
 import com.wjx.forge.projectexa.integrations.minecraft.MinecraftIntegration;
 import com.wjx.forge.projectexa.integrations.top.TOPIntegration;
@@ -15,11 +16,14 @@ public class IMCEvents {
     @SubscribeEvent
     public static void interModEnqueueEvent(InterModEnqueueEvent event) {
         ModList modList = ModList.get();
-        MinecraftIntegration.sendIMC(event);
+        boolean useBuiltInEmc = !ProjectEIntegrationExtension.isLoaded();
+        if (useBuiltInEmc) {
+            MinecraftIntegration.sendIMC(event);
+        }
         if (modList.isLoaded(IntegrationHelper.TOP_MODID)) {
             TOPIntegration.sendIMC(event);
         }
-        if (modList.isLoaded(GoetyIntegration.MOD_ID)) {
+        if (useBuiltInEmc && modList.isLoaded(GoetyIntegration.MOD_ID)) {
             GoetyIntegration.sendIMC(event);
         }
     }

@@ -11,7 +11,7 @@ import net.minecraftforge.fml.event.lifecycle.InterModEnqueueEvent;
 public final class MinecraftIntegration {
     public static final String MOD_ID = "minecraft";
     public static final long WITHER_SKELETON_SKULL_EMC = 256L;
-    public static final long TOTEM_OF_UNDYING_EMC = 8192L;
+    public static final long TOTEM_OF_UNDYING_EMC = 16384L;
     public static final long REGULAR_GOAT_HORN_EMC = 96L;
     public static final long SCREAMING_GOAT_HORN_EMC = 192L;
     public static final long ANCIENT_DEBRIS_EMC = 12288L;

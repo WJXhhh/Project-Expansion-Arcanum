@@ -1,5 +1,6 @@
 package com.wjx.forge.projectexa.mixin;
 
+import com.wjx.forge.projectexa.integrations.ProjectEIntegrationExtension;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
@@ -50,6 +51,12 @@ public final class ProjectExaMixinConfigPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.endsWith(".ProjectEEmcIntegrationDiscoveryMixin")) {
+            return ProjectEIntegrationExtension.isLoaded();
+        }
+        if (mixinClassName.endsWith(".NBTManagerPersistentEMCMixin")) {
+            return !ProjectEIntegrationExtension.isLoaded();
+        }
         if (mixinClassName.endsWith(".ForgematicaMaterialListMixin")) {
             return hasMethod(targetClassName, "getElementTotalWidth", "()I")
                     && hasClass("fi.dy.masa.malilib.gui.button.ButtonGeneric");

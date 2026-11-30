@@ -41,6 +41,7 @@
 		"LegacyBlockEntityNbtMixin",
 		"LegacyAlchemicalBookLocationsMixin",
 		"NBTManagerPersistentEMCMixin",
+		"ProjectEEmcIntegrationDiscoveryMixin",
 		"PhilosophersStoneMixin",
 		"PlayerEmcWarehouseMixin",
 		"BowEmcWarehouseMixin",
