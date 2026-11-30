@@ -2,6 +2,7 @@ package com.wjx.forge.projectexa.util;
 
 import com.wjx.forge.projectexa.Main;
 import com.wjx.forge.projectexa.gui.GUICollector;
+import com.wjx.forge.projectexa.gui.GUIEmcPricing;
 import com.wjx.forge.projectexa.gui.GUIArcaneTransmutationTablet;
 import com.wjx.forge.projectexa.gui.GUIStoneTable;
 import com.wjx.forge.projectexa.gui.GUIPersonalEmcWarehouse;
@@ -46,6 +47,7 @@ public class ClientRegistration {
             registerScreen(MenuTypes.ARCANE_TRANSMUTATION_TABLET, GUIArcaneTransmutationTablet::new);
             registerScreen(MenuTypes.STONE_TABLE, GUIStoneTable::new);
             registerScreen(MenuTypes.PERSONAL_EMC_WAREHOUSE, GUIPersonalEmcWarehouse::new);
+            registerScreen(MenuTypes.EMC_PRICING, GUIEmcPricing::new);
         });
     }
 

@@ -2,6 +2,7 @@ package com.wjx.forge.projectexa.commands;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.wjx.forge.projectexa.Main;
+import com.wjx.forge.projectexa.gui.container.ContainerEmcPricing;
 import com.wjx.forge.projectexa.util.Lang;
 import moze_intel.projecte.api.nss.AbstractNSSTag;
 import moze_intel.projecte.config.CustomEMCParser;
@@ -23,7 +24,7 @@ public final class CommandReloadEMC {
                 .executes(ctx -> reload(ctx.getSource()));
     }
 
-    private static int reload(CommandSourceStack source) {
+    public static int reload(CommandSourceStack source) {
         MinecraftServer server = source.getServer();
         long startTime = System.currentTimeMillis();
         try {
@@ -35,6 +36,7 @@ public final class CommandReloadEMC {
                     server.getResourceManager()
             );
             PacketHandler.sendFragmentedEmcPacketToAll();
+            ContainerEmcPricing.onReload(server);
 
             int mappedValues = EMCMappingHandler.getEmcMapSize();
             long elapsedTime = System.currentTimeMillis() - startTime;

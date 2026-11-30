@@ -3,6 +3,7 @@ package com.wjx.forge.projectexa.registries;
 import com.wjx.forge.projectexa.Main;
 import com.wjx.forge.projectexa.block.entity.BlockEntityCollector;
 import com.wjx.forge.projectexa.gui.container.ContainerCollector;
+import com.wjx.forge.projectexa.gui.container.ContainerEmcPricing;
 import com.wjx.forge.projectexa.gui.container.ContainerArcaneTransmutationTablet;
 import com.wjx.forge.projectexa.gui.container.ContainerStoneTable;
 import com.wjx.forge.projectexa.gui.container.ContainerPersonalEmcWarehouse;
@@ -30,6 +31,8 @@ public class MenuTypes {
     public static final RegistryObject<MenuType<ContainerArcaneTransmutationTablet>> ARCANE_TRANSMUTATION_TABLET = Registry.register("arcane_transmutation_tablet", () -> IForgeMenuType.create(ContainerArcaneTransmutationTablet::fromNetwork));
     public static final RegistryObject<MenuType<ContainerStoneTable>> STONE_TABLE = Registry.register("stone_table", () -> IForgeMenuType.create((id, inv, buf) -> new ContainerStoneTable(id, inv, buf.readBlockPos())));
     public static final RegistryObject<MenuType<ContainerPersonalEmcWarehouse>> PERSONAL_EMC_WAREHOUSE = Registry.register("personal_emc_warehouse", () -> IForgeMenuType.create(ContainerPersonalEmcWarehouse::fromNetwork));
+    public static final RegistryObject<MenuType<ContainerEmcPricing>> EMC_PRICING = Registry.register("emc_pricing",
+            () -> IForgeMenuType.create((id, inventory, buffer) -> new ContainerEmcPricing(id, inventory)));
 
     public static <CONTAINER extends AbstractContainerMenu, BE extends BlockEntity> RegistryObject<MenuType<CONTAINER>> register(String name,
                                                                                                                           Class<BE> blockEntityClass, ContainerTypeDeferredRegister.IBlockEntityContainerFactory<CONTAINER, BE> factory) {

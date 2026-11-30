@@ -2,7 +2,6 @@ package com.wjx.forge.projectexa.commands;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.tree.LiteralCommandNode;
-import moze_intel.projecte.gameObjs.registries.PEArgumentTypes;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -22,6 +21,7 @@ public class CommandRegistry {
                 .then(CommandBook.getArguments())
                 .then(CommandEMC.getArguments())
                 .then(CommandKnowledge.getArguments(buildContext))
+                .then(CommandEmcGui.getArguments())
                 .then(CommandReloadEMC.getArguments())
         );
         dispatcher.register(Commands.literal("projectexa").redirect(baseNode));

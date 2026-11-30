@@ -1,6 +1,7 @@
 package com.wjx.forge.projectexa.net.packets.to_server;
 
 import com.wjx.forge.projectexa.config.Config;
+import com.wjx.forge.projectexa.gui.container.ContainerEmcPricing;
 import com.wjx.forge.projectexa.integrations.rsi.RsiCompatibility;
 import com.wjx.forge.projectexa.integrations.rsi.RsiItemRetrieval;
 import com.wjx.forge.projectexa.integrations.rsi.RsiItemRetrieval.PullResult;
@@ -28,7 +29,7 @@ public record PacketJeiTransmute(ItemStack requested, int menuId, int destinatio
     public void handle(NetworkEvent.Context context) {
         ServerPlayer player = context.getSender();
         if (player == null || player.isSpectator() || player.containerMenu.containerId != menuId || requested.isEmpty()
-                || destination < -2 || destination > 8) return;
+                || player.containerMenu instanceof ContainerEmcPricing || destination < -2 || destination > 8) return;
         boolean useCreativeCursor = creativeCursor && destination == -1 && player.isCreative()
                 && player.containerMenu == player.inventoryMenu;
         if (creativeCursor && !useCreativeCursor) return;

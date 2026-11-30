@@ -1,14 +1,18 @@
 package com.wjx.forge.projectexa.integrations.jei;
 
 import com.wjx.forge.projectexa.Main;
+import com.wjx.forge.projectexa.gui.GUIEmcPricing;
 import com.wjx.forge.projectexa.gui.GUIStoneTable;
 import com.wjx.forge.projectexa.gui.GUIArcaneTransmutationTablet;
 import mezz.jei.api.gui.handlers.IGuiContainerHandler;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.constants.RecipeTypes;
+import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.registration.IRecipeTransferRegistration;
 import mezz.jei.api.registration.IGuiHandlerRegistration;
+import mezz.jei.api.runtime.IJeiRuntime;
+import mezz.jei.common.Internal;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -27,6 +31,8 @@ import java.util.List;
 
 @mezz.jei.api.JeiPlugin
 public class JeiPlugin implements IModPlugin {
+    private static IJeiRuntime runtime;
+
     @Override
     public ResourceLocation getPluginUid() {
         return Main.rl("jei_plugin");
@@ -63,11 +69,39 @@ public class JeiPlugin implements IModPlugin {
     @Override
     public void registerGuiHandlers(IGuiHandlerRegistration registration) {
         registration.addGuiContainerHandler(GUIStoneTable.class, new StoneTableJeiHandler());
+        registration.addGuiContainerHandler(GUIEmcPricing.class, new IGuiContainerHandler<GUIEmcPricing>() {
+            @Override
+            public List<Rect2i> getGuiExtraAreas(GUIEmcPricing screen) {
+                return List.of(screen.getChangesArea());
+            }
+        });
         registration.addGuiContainerHandler(GUIArcaneTransmutationTablet.class, new IGuiContainerHandler<GUIArcaneTransmutationTablet>() {
             @Override
             public List<Rect2i> getGuiExtraAreas(GUIArcaneTransmutationTablet screen) {
                 return screen.getStationExtraAreas();
             }
         });
+    }
+
+    @Override
+    public void onRuntimeAvailable(IJeiRuntime runtime) {
+        JeiPlugin.runtime = runtime;
+    }
+
+    @Override
+    public void onRuntimeUnavailable() {
+        runtime = null;
+    }
+
+    public static boolean selectPricingItem(GUIEmcPricing screen) {
+        if (runtime == null || Internal.getClientToggleState().isCheatItemsEnabled()) {
+            return false;
+        }
+        var stack = runtime.getIngredientListOverlay().getIngredientUnderMouse()
+                .or(() -> runtime.getBookmarkOverlay().getIngredientUnderMouse())
+                .flatMap(ITypedIngredient::getItemStack)
+                .filter(item -> !item.isEmpty());
+        stack.ifPresent(screen::selectFromJei);
+        return stack.isPresent();
     }
 }

@@ -7,6 +7,7 @@ import com.wjx.forge.projectexa.net.packets.to_server.PacketArcaneAnvilName;
 import com.wjx.forge.projectexa.net.packets.to_server.PacketArcaneSmithingTransfer;
 import com.wjx.forge.projectexa.net.packets.to_server.PacketCreateTeleportDestination;
 import com.wjx.forge.projectexa.net.packets.to_server.PacketDeleteTeleportDestination;
+import com.wjx.forge.projectexa.net.packets.to_server.PacketEmcPricingAction;
 import com.wjx.forge.projectexa.net.packets.to_server.PacketTeleportBack;
 import com.wjx.forge.projectexa.net.packets.to_server.PacketTeleportToDestination;
 import com.wjx.forge.projectexa.net.packets.to_server.PacketArcaneTransmutationTabletOutputUpdate;
@@ -41,7 +42,7 @@ import java.util.function.Function;
 @SuppressWarnings("unused")
 public class PacketHandler {
 
-    private static final String PROTOCOL_VERSION = Integer.toString(15);
+    private static final String PROTOCOL_VERSION = Integer.toString(17);
     private static final SimpleChannel HANDLER = NetworkRegistry.ChannelBuilder
             .named(Main.rl("primary"))
             .clientAcceptedVersions(PROTOCOL_VERSION::equals)
@@ -84,6 +85,8 @@ public class PacketHandler {
         registerClientToServer(PacketArcaneSmithingTransfer.class, PacketArcaneSmithingTransfer::decode);
         registerClientToServer(PacketForgematicaTransmute.class, PacketForgematicaTransmute::decode);
         registerServerToClient(PacketForgematicaTransmuteResult.class, PacketForgematicaTransmuteResult::decode);
+        registerClientToServer(PacketEmcPricingAction.class, PacketEmcPricingAction::decode);
+        registerServerToClient(PacketEmcPricingPage.class, PacketEmcPricingPage::decode);
     }
 
     private static <MSG extends IPacket> void registerClientToServer(Class<MSG> type, Function<FriendlyByteBuf, MSG> decoder) {

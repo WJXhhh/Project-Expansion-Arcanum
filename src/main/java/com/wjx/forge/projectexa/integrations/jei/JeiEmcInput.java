@@ -2,6 +2,7 @@ package com.wjx.forge.projectexa.integrations.jei;
 
 import com.wjx.forge.projectexa.mixin.JeiCommandUtilAccessor;
 import com.wjx.forge.projectexa.config.JeiEmcClientState;
+import com.wjx.forge.projectexa.gui.GUIEmcPricing;
 import com.wjx.forge.projectexa.util.Util;
 import com.mojang.blaze3d.platform.InputConstants;
 import mezz.jei.common.Internal;
@@ -35,7 +36,8 @@ public final class JeiEmcInput {
     public static Optional<?> handle(Object handler, Screen screen, IJeiUserInput input,
             IInternalKeyMappings keys, Object source, IIngredientManager ingredients,
             IClientToggleState toggleState, CommandUtil commandUtil) {
-        if (!JeiEmcClientState.isEnabled() || !(screen instanceof AbstractContainerScreen<?>)) return Optional.empty();
+        if (screen instanceof GUIEmcPricing || !JeiEmcClientState.isEnabled()
+                || !(screen instanceof AbstractContainerScreen<?>)) return Optional.empty();
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null || !PacketOpenArcaneTransmutationTablet.hasTablet(minecraft.player)) return Optional.empty();
         var methods = JeiEmcInputCompatibility.getInputMethods(input.getClass()).orElse(null);
@@ -100,7 +102,7 @@ public final class JeiEmcInput {
 
     public static boolean tryRsiMiddleClick(Screen screen, ItemStack stack) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (!JeiEmcClientState.isEnabled() || !(screen instanceof AbstractContainerScreen<?>)
+        if (screen instanceof GUIEmcPricing || !JeiEmcClientState.isEnabled() || !(screen instanceof AbstractContainerScreen<?>)
                 || minecraft.player == null || !PacketOpenArcaneTransmutationTablet.hasTablet(minecraft.player)) {
             return false;
         }
