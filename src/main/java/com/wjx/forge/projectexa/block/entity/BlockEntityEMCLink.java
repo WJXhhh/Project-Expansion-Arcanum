@@ -35,6 +35,7 @@ import net.minecraftforge.fluids.FluidActionResult;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.FluidUtil;
 import net.minecraftforge.fluids.capability.IFluidHandler;
+import net.minecraftforge.fluids.capability.templates.FluidTank;
 import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.items.ItemHandlerHelper;
 import org.jetbrains.annotations.NotNull;
@@ -45,6 +46,8 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.util.Objects;
+
+import static net.minecraftforge.fluids.FluidType.BUCKET_VOLUME;
 
 @SuppressWarnings("unused")
 public class BlockEntityEMCLink extends BlockEntityNBTFilterable implements IHasMatter {
@@ -172,40 +175,21 @@ public class BlockEntityEMCLink extends BlockEntityNBTFilterable implements IHas
                 return InteractionResult.CONSUME;
             }
             if (!itemHandler.isItemValid(0, inHand)) {
-                player.displayClientMessage(Lang.Blocks.EMC_LINK_EMPTY_HAND.translateColored(ChatFormatting.RED, Component.translatable(itemStack.getItem().toString()).setStyle(ColorStyle.BLUE)), true);
+                player.displayClientMessage(Lang.Blocks.EMC_LINK_NO_EMC_VALUE.translateColored(ChatFormatting.RED, inHand.getHoverName()), true);
                 return InteractionResult.CONSUME;
             }
             setInternalItem(inHand);
-            player.displayClientMessage(Lang.Blocks.EMC_LINK_SET.translateColored(ChatFormatting.GREEN, Component.literal(itemStack.getItem().toString()).setStyle(ColorStyle.BLUE)), true);
+            player.displayClientMessage(Lang.Blocks.EMC_LINK_SET.translateColored(ChatFormatting.GREEN, itemStack.getHoverName().copy().setStyle(ColorStyle.BLUE)), true);
             return InteractionResult.SUCCESS;
         }
 
         Fluid fluid = fluidHandler.getFluid();
-        if(fluid != null && fluidHandler.isValid() && inHand.getItem() instanceof BucketItem bucketItem && ((BucketItem) inHand.getItem()).getFluid() == Fluids.EMPTY) {
-            if(Config.limitEmcLinkVendor.get() && remainingFluid < 1000) {
-                player.displayClientMessage(Lang.Blocks.EMC_LINK_NO_EXPORT_REMAINING.translateColored(ChatFormatting.RED), true);
-                return InteractionResult.CONSUME;
-            }
-            long cost = fluidHandler.getFluidCost(1000);
-            @Nullable IKnowledgeProvider provider = Util.getKnowledgeProvider(owner);
-            if(provider == null) {
-                player.displayClientMessage(Lang.FAILED_TO_GET_KNOWLEDGE_PROVIDER.translateColored(ChatFormatting.RED, Util.getPlayer(owner) == null ? owner : Objects.requireNonNull(Util.getPlayer(owner)).getDisplayName()), true);
-                return InteractionResult.FAIL;
-            }
-            BigInteger emc = provider.getEmc();
-            if(emc.compareTo(BigInteger.valueOf(cost)) < 0) {
-                player.displayClientMessage(Lang.Blocks.EMC_LINK_NOT_ENOUGH_EMC.translateColored(ChatFormatting.RED, Component.literal(EMCFormat.format(BigInteger.valueOf(IEMCProxy.INSTANCE.getValue(itemStack)))).setStyle(ColorStyle.GREEN)), true);
-                return InteractionResult.CONSUME;
-            }
-            FluidActionResult fillResult = FluidUtil.tryFillContainer(inHand, fluidHandler, 1000, player, true);
-            if(!fillResult.isSuccess()) return InteractionResult.FAIL;
-            player.getInventory().removeItem(player.getInventory().selected, 1);
-            ItemHandlerHelper.giveItemToPlayer(player, fillResult.getResult());
-            provider.setEmc(emc.subtract(BigInteger.valueOf(cost)));
-            remainingFluid -= 1000;
-            markDirty();
-            if(player instanceof ServerPlayer) provider.syncEmc((ServerPlayer) player);
-            return InteractionResult.CONSUME;
+        // A block interaction starts with the main hand even when the bucket is in the off hand.
+        InteractionHand bucketHand = hand == InteractionHand.MAIN_HAND && !isEmptyBucket(inHand)
+                ? InteractionHand.OFF_HAND : hand;
+        if (fluid != null && fluid != Fluids.EMPTY && isEmptyBucket(player.getItemInHand(bucketHand))
+                && fluidHandler.isValid()) {
+            return fillBucket(player, bucketHand, fluid, fluidHandler);
         }
 
         if (inHand.isEmpty() || itemStack.is(inHand.getItem())) {
@@ -223,6 +207,47 @@ public class BlockEntityEMCLink extends BlockEntityNBTFilterable implements IHas
         }
 
         player.displayClientMessage(Lang.Blocks.EMC_LINK_EMPTY_HAND.translateColored(ChatFormatting.RED), true);
+        return InteractionResult.CONSUME;
+    }
+
+    private static boolean isEmptyBucket(ItemStack stack) {
+        return stack.getItem() instanceof BucketItem bucket && bucket.getFluid() == Fluids.EMPTY;
+    }
+
+    private InteractionResult fillBucket(Player player, InteractionHand hand, Fluid fluid, FluidHandler fluidHandler) {
+        if (Config.limitEmcLinkVendor.get() && remainingFluid < BUCKET_VOLUME) {
+            player.displayClientMessage(Lang.Blocks.EMC_LINK_NO_EXPORT_REMAINING.translateColored(ChatFormatting.RED), true);
+            return InteractionResult.CONSUME;
+        }
+        IKnowledgeProvider provider = Util.getKnowledgeProvider(player);
+        if (provider == null) {
+            player.displayClientMessage(Lang.FAILED_TO_GET_KNOWLEDGE_PROVIDER.translateColored(ChatFormatting.RED, player.getDisplayName()), true);
+            return InteractionResult.FAIL;
+        }
+        BigInteger cost = BigInteger.valueOf(fluidHandler.getFluidCost(BUCKET_VOLUME));
+        BigInteger balance = provider.getEmc().subtract(cost);
+        if (balance.signum() < 0) {
+            player.displayClientMessage(Lang.Blocks.EMC_LINK_NOT_ENOUGH_EMC.translateColored(ChatFormatting.RED, EMCFormat.format(cost)), true);
+            return InteractionResult.CONSUME;
+        }
+
+        // The automation handler already charges EMC and quota when drained.
+        FluidTank source = new FluidTank(BUCKET_VOLUME);
+        source.setFluid(new FluidStack(fluid, BUCKET_VOLUME));
+        ItemStack emptyBuckets = player.getItemInHand(hand);
+        FluidActionResult filled = FluidUtil.tryFillContainer(emptyBuckets, source, BUCKET_VOLUME, player, true);
+        if (!filled.isSuccess() || source.getFluidAmount() != 0) return InteractionResult.FAIL;
+
+        provider.setEmc(balance);
+        remainingFluid = Math.max(0, remainingFluid - BUCKET_VOLUME);
+        emptyBuckets.shrink(1);
+        if (emptyBuckets.isEmpty()) {
+            player.setItemInHand(hand, filled.getResult());
+        } else {
+            ItemHandlerHelper.giveItemToPlayer(player, filled.getResult());
+        }
+        markDirty();
+        if (player instanceof ServerPlayer serverPlayer) provider.syncEmc(serverPlayer);
         return InteractionResult.CONSUME;
     }
 

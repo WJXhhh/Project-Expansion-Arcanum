@@ -142,12 +142,14 @@ public class BlockEntityCollector extends BlockEntityEMC implements IHasMatter, 
     }
 
     private void updateEmc() {
-        BigDecimal gen = getMatter().getCollectorOutputForTicks(Config.enableCollectorOptimizations.get() ? 20 : 1);
-        if(hasSunBonus() && getSunBonus() != null) {
-            gen = gen.multiply(BigDecimal.valueOf(getSunBonus()));
+        int ticks = Config.enableCollectorOptimizations.get() ? 20 : 1;
+        BigDecimal generated = getMatter().getCollectorOutputForTicks(ticks);
+        Integer sunBonus = getSunBonus();
+        if (sunBonus != null) {
+            generated = generated.multiply(BigDecimal.valueOf(sunBonus));
         }
-        final BigDecimal generated = gen; // Thanks Java
-        final BigInteger generatedTransferLimit = getGeneratedTransferLimit(generated);
+        BigDecimal outputPerSecond = ticks == 20 ? generated : generated.multiply(BigDecimal.valueOf(20));
+        BigInteger transferLimit = getTransferLimit(outputPerSecond);
         if (!this.hasMaxedEmc()) {
             unprocessedEMC = unprocessedEMC.add(generated.multiply(BigDecimal.valueOf(getSunLevel() / 16.0f)));
             if (unprocessedEMC.compareTo(BigDecimal.ONE) >= 0) {
@@ -162,11 +164,12 @@ public class BlockEntityCollector extends BlockEntityEMC implements IHasMatter, 
             ItemStack upgrading = getUpgrading();
             if (hasChargeableItem) {
                 upgrading.getCapability(PECapabilities.EMC_HOLDER_ITEM_CAPABILITY).ifPresent(emcHolder -> {
-                    BigInteger toAdd = getStoredEmcBigInteger().min(generatedTransferLimit);
-                    if (toAdd.compareTo(BigInteger.ZERO) < 1) return;
-                    BigInteger remaining = Util.stepBigInteger(toAdd, (val) -> emcHolder.insertEmc(upgrading, val, EmcAction.EXECUTE));
-                    BigInteger v = getStoredEmcBigInteger().subtract(remaining);
-                    forceExtractEmcBigInteger(v, EmcAction.EXECUTE);
+                    BigInteger offered = getStoredEmcBigInteger().min(transferLimit);
+                    BigInteger remaining = Util.stepBigInteger(offered,
+                            amount -> amount - emcHolder.insertEmc(upgrading, amount, EmcAction.EXECUTE));
+                    if (!remaining.equals(offered)) {
+                        forceExtractEmcBigInteger(offered.subtract(remaining), EmcAction.EXECUTE);
+                    }
                 });
             } else if (hasFuel) {
                 ItemStack fuelUpgrade = FuelMapper.getFuelUpgrade(upgrading);
@@ -193,7 +196,7 @@ public class BlockEntityCollector extends BlockEntityEMC implements IHasMatter, 
                 }
             } else {
                 // Only send EMC when we are not upgrading fuel or charging an item
-                BigInteger toSend = getStoredEmcBigInteger().compareTo(generatedTransferLimit) < 0 ? getStoredEmcBigInteger() : generatedTransferLimit;
+                BigInteger toSend = getStoredEmcBigInteger().min(transferLimit);
                 sendToAllAcceptors(toSend);
                 sendRelayBonus();
             }
@@ -206,11 +209,11 @@ public class BlockEntityCollector extends BlockEntityEMC implements IHasMatter, 
      * accumulated one whole EMC; unprocessedEMC retains the fractional
      * remainder and prevents the rate from being rounded away.
      */
-    private static BigInteger getGeneratedTransferLimit(BigDecimal generated) {
-        if (generated.signum() <= 0) {
+    private static BigInteger getTransferLimit(BigDecimal outputPerSecond) {
+        if (outputPerSecond.signum() <= 0) {
             return BigInteger.ZERO;
         }
-        return generated.toBigInteger().max(BigInteger.ONE);
+        return outputPerSecond.toBigInteger().max(BigInteger.ONE);
     }
 
     @Override

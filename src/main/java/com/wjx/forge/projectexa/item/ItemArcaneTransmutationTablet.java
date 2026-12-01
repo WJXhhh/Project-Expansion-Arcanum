@@ -24,6 +24,8 @@ import javax.annotation.Nullable;
 import java.util.List;
 
 public class ItemArcaneTransmutationTablet extends ItemPE {
+    public static final String CURIOS_SLOT = "transmutation_tablet";
+
     public ItemArcaneTransmutationTablet() {
         super(new Properties().rarity(Rarity.RARE).stacksTo(1).fireResistant());
         addItemCapability(IntegrationHelper.CURIO_MODID, () -> TabletCurioCapability::new);
@@ -58,7 +60,7 @@ public class ItemArcaneTransmutationTablet extends ItemPE {
     private static final class TabletCurioCapability extends CurioItemCapability {
         @Override
         public boolean canEquip(SlotContext slotContext) {
-            return "transmutation_tablet".equals(slotContext.identifier());
+            return CURIOS_SLOT.equals(slotContext.identifier());
         }
     }
 

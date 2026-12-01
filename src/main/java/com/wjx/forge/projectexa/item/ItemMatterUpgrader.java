@@ -1,6 +1,5 @@
 package com.wjx.forge.projectexa.item;
 
-import com.wjx.forge.projectexa.Main;
 import com.wjx.forge.projectexa.block.entity.*;
 import com.wjx.forge.projectexa.util.*;
 import moze_intel.projecte.api.ProjectEAPI;
@@ -9,7 +8,7 @@ import moze_intel.projecte.api.proxy.IEMCProxy;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
@@ -128,13 +127,15 @@ public class ItemMatterUpgrader extends Item {
             upgradeBlock = Objects.requireNonNull(upgradeTo.getRelay());
         }
 
-        if (!provider.hasKnowledge(new ItemStack(upgrade)) && !player.isCreative()) {
-            player.displayClientMessage(Lang.Items.MATTER_UPGRADER_NOT_LEARNED.translateColored(ChatFormatting.RED, Component.translatable(Objects.requireNonNull(upgrade).toString())), true);
+        if (upgrade == null || upgradeBlock == null) return InteractionResult.PASS;
+        ItemStack upgradeStack = new ItemStack(upgrade);
+        if (!player.isCreative() && !provider.hasKnowledge(upgradeStack)) {
+            player.displayClientMessage(Lang.Items.MATTER_UPGRADER_NOT_LEARNED.translateColored(ChatFormatting.RED, upgradeStack.getHoverName()), true);
             return InteractionResult.FAIL;
         }
 
         long prevValue = proxy.getValue(block);
-        long emcValue = proxy.getValue(Objects.requireNonNull(upgrade));
+        long emcValue = proxy.getValue(upgrade);
         long diff = emcValue - prevValue;
         if (player.isCreative()) diff = 0;
         BigInteger newEmc = provider.getEmc().subtract(BigInteger.valueOf(diff));
@@ -157,6 +158,7 @@ public class ItemMatterUpgrader extends Item {
         }
 
         provider.setEmc(newEmc);
+        if (player instanceof ServerPlayer serverPlayer) provider.syncEmc(serverPlayer);
         player.displayClientMessage(Lang.Items.MATTER_UPGRADER_DONE.translateColored(ChatFormatting.WHITE, EMCFormat.format(BigInteger.valueOf(diff))), true);
         return InteractionResult.SUCCESS;
     }

@@ -8,16 +8,17 @@ import com.wjx.forge.projectexa.registries.Items;
 import com.wjx.forge.projectexa.util.EffectHelper;
 import com.wjx.forge.projectexa.util.SunExposureHelper;
 import net.minecraft.advancements.Advancement;
-import net.minecraft.core.Holder;
+import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -30,6 +31,7 @@ import java.util.Set;
 public class ServerEvents {
     static ArrayList<SunExposureTimer> timers = new ArrayList<>();
     private static final ResourceLocation BLINDED_BY_THE_LIGHT = Main.rl("blinded_by_the_light");
+    private static final double SUN_VIEW_DISTANCE = 10.0;
 
     @SubscribeEvent
     public static void onServerTick(TickEvent.ServerTickEvent event) {
@@ -70,9 +72,26 @@ public class ServerEvents {
         return time;
     }
 
+    private static boolean isSunRayLoaded(ServerPlayer player) {
+        Vec3 eye = player.getEyePosition(0.0F);
+        Vec3 target = eye.add(player.getViewVector(0.0F).scale(SUN_VIEW_DISTANCE));
+        // Block traversal extends both endpoints slightly. The ray is shorter than a chunk.
+        Vec3 start = eye.lerp(target, -1.0E-7);
+        Vec3 end = target.lerp(eye, -1.0E-7);
+        int startX = SectionPos.blockToSectionCoord(start.x);
+        int startZ = SectionPos.blockToSectionCoord(start.z);
+        int endX = SectionPos.blockToSectionCoord(end.x);
+        int endZ = SectionPos.blockToSectionCoord(end.z);
+        ServerChunkCache chunks = player.serverLevel().getChunkSource();
+        return chunks.getChunkNow(startX, startZ) != null
+                && (startX == endX || chunks.getChunkNow(endX, startZ) != null)
+                && (startZ == endZ || chunks.getChunkNow(startX, endZ) != null)
+                && (startX == endX || startZ == endZ || chunks.getChunkNow(endX, endZ) != null);
+    }
+
     private static void handleSunExposure(TickEvent.ServerTickEvent event, ServerPlayer player) {
         Set<SunExposureTimer> toRemove = new HashSet<>();
-        HitResult result = player.pick(10.0f, 0.0f, false);
+        HitResult result = isSunRayLoaded(player) ? player.pick(SUN_VIEW_DISTANCE, 0.0F, false) : null;
         DamageSources damage = DamageSources.fromServer(event.getServer());
         if(result instanceof BlockHitResult hit) {
             Block block = player.level().getBlockState(hit.getBlockPos()).getBlock();

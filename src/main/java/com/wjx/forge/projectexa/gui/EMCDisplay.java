@@ -67,7 +67,7 @@ public class EMCDisplay {
 
     @SubscribeEvent
     public static void onRenderGUI(CustomizeGuiOverlayEvent.DebugText  event) {
-        if (!Config.emcDisplay.get()) return;
+        if (!Config.emcDisplay.get() || Minecraft.getInstance().options.hideGui) return;
         BigInteger avg = history[0].add(history[1]);
         String str = EMCFormat.format(emc);
         if (!avg.equals(BigInteger.ZERO)) str += " " + (avg.compareTo(BigInteger.ZERO) > 0 ? (ChatFormatting.GREEN + "+") : (ChatFormatting.RED + "-")) + EMCFormat.format(avg.abs()) + "/s";
