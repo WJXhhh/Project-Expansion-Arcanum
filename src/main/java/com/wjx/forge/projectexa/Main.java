@@ -1,6 +1,7 @@
 package com.wjx.forge.projectexa;
 
 import com.wjx.forge.projectexa.config.Config;
+import com.wjx.forge.projectexa.config.ClientConfig;
 import com.wjx.forge.projectexa.integrations.rsi.RsiCompatibility;
 import com.wjx.forge.projectexa.integrations.rsi.RsiCraftingKnowledge;
 import com.wjx.forge.projectexa.integrations.rsi.RsiEmcMaterialSource;
@@ -56,6 +57,7 @@ public class Main {
         MinecraftForge.EVENT_BUS.addListener(this::serverTick);
         MinecraftForge.EVENT_BUS.addListener(this::onPlayerLogin);
         context.registerConfig(ModConfig.Type.COMMON, Config.Spec, "project-expansion.toml");
+        context.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC, "projectexa-client.toml");
         bus.addListener(this::onCommonSetup);
 
         Fuel.registerAll();

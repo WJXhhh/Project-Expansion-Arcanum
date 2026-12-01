@@ -1,4 +1,6 @@
 {
+  "gui.projectexa.emc_display_editor": "Move EMC display",
+  "gui.projectexa.emc_display_drag": "Drag the EMC display to reposition it. Press Esc to finish.",
   "gui.projectexa.emc_pricing.title": "EMC Pricing",
   "gui.projectexa.emc_pricing.choose": "Pick from inventory or JEI",
   "gui.projectexa.emc_pricing.current": "Current EMC: %s",

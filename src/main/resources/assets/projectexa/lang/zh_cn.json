@@ -1,4 +1,6 @@
 {
+  "gui.projectexa.emc_display_editor": "调整 EMC 显示位置",
+  "gui.projectexa.emc_display_drag": "拖动 EMC 显示以调整位置，按 Esc 完成。",
   "gui.projectexa.emc_pricing.title": "EMC 定价台",
   "gui.projectexa.emc_pricing.choose": "可从背包或JEI选取物品",
   "gui.projectexa.emc_pricing.current": "当前 EMC：%s",
