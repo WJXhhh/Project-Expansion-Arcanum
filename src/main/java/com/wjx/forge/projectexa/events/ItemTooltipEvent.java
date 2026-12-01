@@ -37,7 +37,7 @@ public class ItemTooltipEvent {
             return;
         }
 
-        learnedTooltip: if(Config.enabledLearnedTooltip.get() && (!ProjectEConfig.client.shiftEmcToolTips.get() || Screen.hasShiftDown())) {
+        learnedTooltip: if(Config.enableLearnedTooltip.get() && (!ProjectEConfig.client.shiftEmcToolTips.get() || Screen.hasShiftDown())) {
             boolean hasValue = IEMCProxy.INSTANCE.hasValue(stack);
             if (!hasValue) {
                 break learnedTooltip;
