@@ -17,13 +17,22 @@ public record PacketEmcPricingAction(int containerId, Action action, int page, I
         return new PacketEmcPricingAction(containerId, Action.RELOAD, 0, ItemStack.EMPTY, 0);
     }
 
-    public static PacketEmcPricingAction record(int containerId, ItemStack target, long price, boolean reload) {
-        return new PacketEmcPricingAction(containerId, reload ? Action.RECORD_AND_RELOAD : Action.RECORD,
-                0, target, price);
+    public static PacketEmcPricingAction record(int containerId, ItemStack target, long price, boolean reload, boolean reset) {
+        Action action;
+        if (reset) {
+            action = reload ? Action.RESET_AND_RELOAD : Action.RESET;
+        } else {
+            action = reload ? Action.RECORD_AND_RELOAD : Action.RECORD;
+        }
+        return new PacketEmcPricingAction(containerId, action, 0, target, price);
     }
 
-    public static PacketEmcPricingAction cancel(int containerId, ItemStack target, long price) {
-        return new PacketEmcPricingAction(containerId, Action.CANCEL, 0, target, price);
+    public static PacketEmcPricingAction cancel(int containerId, ItemStack target, long price, boolean reset) {
+        return new PacketEmcPricingAction(containerId, reset ? Action.CANCEL_RESET : Action.CANCEL, 0, target, price);
+    }
+
+    public static PacketEmcPricingAction preview(int containerId, ItemStack target, long requestId) {
+        return new PacketEmcPricingAction(containerId, Action.PREVIEW_RESET, 0, target, requestId);
     }
 
     @Override
@@ -36,8 +45,10 @@ public record PacketEmcPricingAction(int containerId, Action action, int page, I
         switch (action) {
             case PAGE -> menu.showPage(player, page);
             case RELOAD -> menu.reload(player);
-            case RECORD, RECORD_AND_RELOAD -> menu.record(player, target, price, action == Action.RECORD_AND_RELOAD);
-            case CANCEL -> menu.cancel(player, target, price);
+            case RECORD, RECORD_AND_RELOAD -> menu.record(player, target, price, action == Action.RECORD_AND_RELOAD, false);
+            case RESET, RESET_AND_RELOAD -> menu.record(player, target, price, action == Action.RESET_AND_RELOAD, true);
+            case CANCEL, CANCEL_RESET -> menu.cancel(player, target, price, action == Action.CANCEL_RESET);
+            case PREVIEW_RESET -> menu.previewReset(player, target, price);
         }
     }
 
@@ -48,7 +59,7 @@ public record PacketEmcPricingAction(int containerId, Action action, int page, I
         switch (action) {
             case PAGE -> buffer.writeVarInt(page);
             case RELOAD -> {}
-            case RECORD, RECORD_AND_RELOAD, CANCEL -> {
+            default -> {
                 buffer.writeItemStack(target, false);
                 buffer.writeLong(price);
             }
@@ -57,16 +68,15 @@ public record PacketEmcPricingAction(int containerId, Action action, int page, I
 
     public static PacketEmcPricingAction decode(FriendlyByteBuf buffer) {
         int containerId = buffer.readVarInt();
-        return switch (buffer.readEnum(Action.class)) {
+        Action action = buffer.readEnum(Action.class);
+        return switch (action) {
             case PAGE -> page(containerId, buffer.readVarInt());
             case RELOAD -> reload(containerId);
-            case RECORD -> record(containerId, buffer.readItem(), buffer.readLong(), false);
-            case RECORD_AND_RELOAD -> record(containerId, buffer.readItem(), buffer.readLong(), true);
-            case CANCEL -> cancel(containerId, buffer.readItem(), buffer.readLong());
+            default -> new PacketEmcPricingAction(containerId, action, 0, buffer.readItem(), buffer.readLong());
         };
     }
 
     public enum Action {
-        PAGE, RELOAD, RECORD, RECORD_AND_RELOAD, CANCEL
+        PAGE, RELOAD, RECORD, RECORD_AND_RELOAD, CANCEL, PREVIEW_RESET, RESET, RESET_AND_RELOAD, CANCEL_RESET
     }
 }

@@ -5,7 +5,9 @@ import com.wjx.forge.projectexa.commands.CommandReloadEMC;
 import com.wjx.forge.projectexa.commands.Permissions;
 import com.wjx.forge.projectexa.net.PacketHandler;
 import com.wjx.forge.projectexa.net.packets.to_client.PacketEmcPricingPage;
+import com.wjx.forge.projectexa.net.packets.to_client.PacketEmcPricingPreview;
 import com.wjx.forge.projectexa.registries.MenuTypes;
+import com.wjx.forge.projectexa.util.EmcResetPreview;
 import moze_intel.projecte.PEPermissions;
 import moze_intel.projecte.api.nss.NSSItem;
 import moze_intel.projecte.api.nss.NormalizedSimpleStack;
@@ -22,6 +24,7 @@ import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,9 +32,10 @@ import java.util.Objects;
 import java.util.WeakHashMap;
 
 public final class ContainerEmcPricing extends ContainerBase {
-    public static final int INVENTORY_Y = 131;
-    public static final int PAGE_SIZE = 7;
-    private static final int MAX_ITEM_KEY_LENGTH = 8192;
+    public static final int INVENTORY_X = 130;
+    public static final int INVENTORY_Y = 166;
+    public static final int PAGE_SIZE = 8;
+    public static final int MAX_ITEM_KEY_LENGTH = 8192;
 
     // One list per logical server, shared by operators and kept when they close the menu.
     private static final Map<MinecraftServer, Map<NormalizedSimpleStack, PendingChange>> PENDING =
@@ -41,10 +45,13 @@ public final class ContainerEmcPricing extends ContainerBase {
     private int total;
     private List<Change> changes = List.of();
     private Component status = Component.empty();
+    private PacketEmcPricingPreview receivedPreview;
+    private NSSItem previewedItem;
+    private long previewedPrice;
 
     public ContainerEmcPricing(int id, Inventory inventory) {
         super(MenuTypes.EMC_PRICING.get(), id, inventory);
-        addPlayerInventory(8, INVENTORY_Y);
+        addPlayerInventory(INVENTORY_X, INVENTORY_Y);
     }
 
     public static boolean canEdit(CommandSourceStack source) {
@@ -90,7 +97,31 @@ public final class ContainerEmcPricing extends ContainerBase {
         PacketHandler.sendTo(new PacketEmcPricingPage(containerId, page, pending.size(), entries, status), player);
     }
 
-    public void record(ServerPlayer player, ItemStack stack, long price, boolean reload) {
+    public void previewReset(ServerPlayer player, ItemStack stack, long requestId) {
+        previewedItem = null;
+        long price = PacketEmcPricingPreview.FAILED;
+        if (!canReset(player)) {
+            price = PacketEmcPricingPreview.DENIED;
+        } else if (!stack.isEmpty()) {
+            NSSItem key = NSSItem.createItem(stack.getItem(), stack.getTag());
+            if (key.json().length() <= MAX_ITEM_KEY_LENGTH) {
+                try {
+                    price = Math.max(0, EmcResetPreview.calculate(player.server, stack, key));
+                    previewedItem = key;
+                    previewedPrice = price;
+                } catch (RuntimeException error) {
+                    Main.Logger.error("Could not preview EMC after resetting {}", key, error);
+                }
+            }
+        }
+        PacketHandler.sendTo(new PacketEmcPricingPreview(containerId, requestId, price), player);
+    }
+
+    private static boolean canReset(ServerPlayer player) {
+        return PEPermissions.COMMAND_RESET_EMC.test(player.createCommandSourceStack());
+    }
+
+    public void record(ServerPlayer player, ItemStack stack, long price, boolean reload, boolean reset) {
         if (stack.isEmpty() || price < 0) {
             report(player, "invalid");
             return;
@@ -105,15 +136,28 @@ public final class ContainerEmcPricing extends ContainerBase {
         }
 
         var pending = pending(player.server);
+        PendingChange existing = pending.get(key);
+        if (reset && !canReset(player)) {
+            report(player, "reset_denied");
+            return;
+        }
+        if (reset && !(key.equals(previewedItem) && price == previewedPrice)
+                && !(existing != null && existing.change().reset() && price == existing.change().newPrice())) {
+            report(player, "reset_refresh");
+            return;
+        }
         try {
             long oldPrice = IEMCProxy.INSTANCE.getValue(target);
             Long previousOverride = configuredPrice(key);
-            PendingChange existing = pending.get(key);
-            if (existing != null && Objects.equals(previousOverride, existing.change().newPrice())) {
+            if (existing != null && Objects.equals(previousOverride, existing.recordedOverride())) {
                 previousOverride = existing.previousOverride();
             }
-            CustomEMCParser.addToFile(serialized, price);
-            pending.put(key, new PendingChange(new Change(target, oldPrice, price), previousOverride));
+            if (reset) {
+                CustomEMCParser.removeFromFile(serialized);
+            } else {
+                CustomEMCParser.addToFile(serialized, price);
+            }
+            pending.put(key, new PendingChange(new Change(target, oldPrice, price, reset), previousOverride));
         } catch (RuntimeException error) {
             Main.Logger.error("Could not record a custom EMC value", error);
             report(player, "record_failed");
@@ -127,21 +171,21 @@ public final class ContainerEmcPricing extends ContainerBase {
         }
     }
 
-    public void cancel(ServerPlayer player, ItemStack stack, long expectedPrice) {
+    public void cancel(ServerPlayer player, ItemStack stack, long expectedPrice, boolean reset) {
         if (stack.isEmpty()) {
             return;
         }
         NSSItem key = NSSItem.createItem(stack.getItem(), stack.getTag());
         var pending = pending(player.server);
         PendingChange entry = pending.get(key);
-        if (entry == null || entry.change().newPrice() != expectedPrice) {
+        if (entry == null || entry.change().newPrice() != expectedPrice || entry.change().reset() != reset) {
             showPage(player, page);
             return;
         }
 
         try {
             // A ProjectE command may have changed this override after it was recorded here.
-            if (Objects.equals(configuredPrice(key), expectedPrice)) {
+            if (Objects.equals(configuredPrice(key), entry.recordedOverride())) {
                 if (entry.previousOverride() == null) {
                     CustomEMCParser.removeFromFile(key.json());
                 } else {
@@ -178,12 +222,14 @@ public final class ContainerEmcPricing extends ContainerBase {
 
     public static void onReload(MinecraftServer server) {
         var pending = pending(server);
+        Map<NormalizedSimpleStack, Long> overrides = new HashMap<>();
         for (var entry : CustomEMCParser.currentEntries.entries) {
-            PendingChange change = pending.get(entry.item);
-            if (change != null && change.change().newPrice() == entry.emc) {
-                pending.remove(entry.item);
+            if (pending.containsKey(entry.item)) {
+                overrides.putIfAbsent(entry.item, entry.emc);
             }
         }
+        pending.entrySet().removeIf(entry -> Objects.equals(overrides.get(entry.getKey()),
+                entry.getValue().recordedOverride()));
         updateViewers(server);
     }
 
@@ -215,6 +261,16 @@ public final class ContainerEmcPricing extends ContainerBase {
         this.status = status;
     }
 
+    public void acceptPreview(PacketEmcPricingPreview result) {
+        receivedPreview = result;
+    }
+
+    public @Nullable PacketEmcPricingPreview takePreview() {
+        PacketEmcPricingPreview result = receivedPreview;
+        receivedPreview = null;
+        return result;
+    }
+
     public int page() {
         return page;
     }
@@ -235,7 +291,11 @@ public final class ContainerEmcPricing extends ContainerBase {
         return status;
     }
 
-    public record Change(ItemStack item, long oldPrice, long newPrice) {}
+    public record Change(ItemStack item, long oldPrice, long newPrice, boolean reset) {}
 
-    private record PendingChange(Change change, @Nullable Long previousOverride) {}
+    private record PendingChange(Change change, @Nullable Long previousOverride) {
+        private @Nullable Long recordedOverride() {
+            return change.reset() ? null : change.newPrice();
+        }
+    }
 }

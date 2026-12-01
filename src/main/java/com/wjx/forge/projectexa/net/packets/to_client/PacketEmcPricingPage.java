@@ -32,6 +32,7 @@ public record PacketEmcPricingPage(int containerId, int page, int total, List<Ch
             buffer.writeItemStack(change.item(), false);
             buffer.writeLong(change.oldPrice());
             buffer.writeLong(change.newPrice());
+            buffer.writeBoolean(change.reset());
         }
         buffer.writeComponent(status);
     }
@@ -46,7 +47,7 @@ public record PacketEmcPricingPage(int containerId, int page, int total, List<Ch
         }
         List<Change> entries = new ArrayList<>(size);
         for (int i = 0; i < size; i++) {
-            entries.add(new Change(buffer.readItem(), buffer.readLong(), buffer.readLong()));
+            entries.add(new Change(buffer.readItem(), buffer.readLong(), buffer.readLong(), buffer.readBoolean()));
         }
         return new PacketEmcPricingPage(containerId, page, total, entries, buffer.readComponent());
     }

@@ -42,7 +42,7 @@ import java.util.function.Function;
 @SuppressWarnings("unused")
 public class PacketHandler {
 
-    private static final String PROTOCOL_VERSION = Integer.toString(17);
+    private static final String PROTOCOL_VERSION = Integer.toString(18);
     private static final SimpleChannel HANDLER = NetworkRegistry.ChannelBuilder
             .named(Main.rl("primary"))
             .clientAcceptedVersions(PROTOCOL_VERSION::equals)
@@ -87,6 +87,7 @@ public class PacketHandler {
         registerServerToClient(PacketForgematicaTransmuteResult.class, PacketForgematicaTransmuteResult::decode);
         registerClientToServer(PacketEmcPricingAction.class, PacketEmcPricingAction::decode);
         registerServerToClient(PacketEmcPricingPage.class, PacketEmcPricingPage::decode);
+        registerServerToClient(PacketEmcPricingPreview.class, PacketEmcPricingPreview::decode);
     }
 
     private static <MSG extends IPacket> void registerClientToServer(Class<MSG> type, Function<FriendlyByteBuf, MSG> decoder) {
