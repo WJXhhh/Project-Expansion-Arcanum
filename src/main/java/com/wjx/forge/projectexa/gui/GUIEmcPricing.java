@@ -8,9 +8,11 @@ import com.wjx.forge.projectexa.gui.container.ContainerEmcPricing.Change;
 import com.wjx.forge.projectexa.integrations.jei.JeiPlugin;
 import com.wjx.forge.projectexa.net.PacketHandler;
 import com.wjx.forge.projectexa.net.packets.to_client.PacketEmcPricingPreview;
+import com.wjx.forge.projectexa.net.packets.to_client.PacketEmcPricingReload.Stage;
 import com.wjx.forge.projectexa.net.packets.to_server.PacketEmcPricingAction;
 import moze_intel.projecte.api.proxy.IEMCProxy;
 import net.minecraft.ChatFormatting;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -72,6 +74,11 @@ public final class GUIEmcPricing extends AbstractContainerScreen<ContainerEmcPri
     private static final int ROW_HEIGHT = 20;
     private static final int CANCEL_SIZE = 11;
     private static final int PAGER_Y = 208;
+    private static final int RELOAD_POPUP_MARGIN = 8;
+    private static final int RELOAD_POPUP_HEIGHT = 27;
+    private static final long RELOAD_MIN_LOADING_MS = 350;
+    private static final long RELOAD_RESULT_MS = 1600;
+    private static final long RELOAD_SLIDE_MS = 200;
     private static final String EMC_SUFFIX = "EMC";
 
     // Palette.
@@ -110,6 +117,7 @@ public final class GUIEmcPricing extends AbstractContainerScreen<ContainerEmcPri
     private boolean waitingForPreview;
     private long previewRequestId;
     private Component previewStatus;
+    private long reloadStartedAt;
     private List<Warning> warnings = List.of();
     private int warningIndex;
     private ItemStack checkedTarget = ItemStack.EMPTY;
@@ -159,8 +167,7 @@ public final class GUIEmcPricing extends AbstractContainerScreen<ContainerEmcPri
                 Component.literal(">"), Tone.GHOST, button -> turnPage(1))
                 .icon((graphics, x, y, color) -> drawChevron(graphics, x, y, color, false)));
         reload = addRenderableWidget(new FlatButton(leftPos + ROW_X, topPos + PAGER_Y + 20, ROW_WIDTH, 16,
-                text("reload"), Tone.SECONDARY, button ->
-                PacketHandler.sendToServer(PacketEmcPricingAction.reload(menu.containerId))));
+                text("reload"), Tone.SECONDARY, button -> requestReload()));
         addRenderableWidget(new FlatButton(leftPos + WIDTH - 19, topPos + 4, 14, 14,
                 CommonComponents.GUI_DONE, Tone.GHOST, button -> onClose()).icon(GUIEmcPricing::drawCross));
 
@@ -211,11 +218,27 @@ public final class GUIEmcPricing extends AbstractContainerScreen<ContainerEmcPri
 
     private void submit(boolean reload) {
         long price = parsedPrice();
-        if (!target.isEmpty() && price >= 0 && !waitingForPreview) {
+        if (!target.isEmpty() && price >= 0 && !waitingForPreview && (!reload || !menu.isReloading())) {
+            if (reload) {
+                beginReload();
+            }
             PacketHandler.sendToServer(PacketEmcPricingAction.record(menu.containerId, target, price, reload, resetSelected));
             previewStatus = null;
             setFocused(null);
         }
+    }
+
+    private void requestReload() {
+        if (!menu.isReloading()) {
+            beginReload();
+            PacketHandler.sendToServer(PacketEmcPricingAction.reload(menu.containerId));
+        }
+    }
+
+    private void beginReload() {
+        reloadStartedAt = Util.getMillis();
+        menu.acceptReloadStage(Stage.PREPARING, 0);
+        updateButtons();
     }
 
     private void requestResetPreview() {
@@ -265,12 +288,14 @@ public final class GUIEmcPricing extends AbstractContainerScreen<ContainerEmcPri
     }
 
     private void updateButtons() {
+        boolean reloading = menu.isReloading();
         boolean valid = !target.isEmpty() && parsedPrice() >= 0 && !waitingForPreview;
         record.active = valid;
-        recordAndReload.active = valid;
+        recordAndReload.active = valid && !reloading;
         reset.active = !target.isEmpty() && !waitingForPreview;
         previousPage.active = menu.page() > 0;
         nextPage.active = menu.page() < ContainerEmcPricing.lastPage(menu.total());
+        reload.active = !reloading;
         reload.tone = menu.total() > 0 ? Tone.PRIMARY : Tone.SECONDARY;
         for (int i = 0; i < cancelButtons.length; i++) {
             cancelButtons[i].visible = i < menu.changes().size();
@@ -300,6 +325,7 @@ public final class GUIEmcPricing extends AbstractContainerScreen<ContainerEmcPri
         updateWarnings();
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
+        renderReloadPopup(graphics);
         renderTooltip(graphics, mouseX, mouseY);
 
         if (!menu.getCarried().isEmpty()) {
@@ -325,6 +351,59 @@ public final class GUIEmcPricing extends AbstractContainerScreen<ContainerEmcPri
                     text(change.reset() ? "reset_price_value" : "new_price_value", priceLabel(change.newPrice()))),
                     mouseX, mouseY);
         }
+    }
+
+    private void renderReloadPopup(GuiGraphics graphics) {
+        Stage stage = menu.reloadStage();
+        if (stage == null) {
+            return;
+        }
+
+        long now = Util.getMillis();
+        long resultAt = Math.max(menu.reloadStageChangedAt(), reloadStartedAt + RELOAD_MIN_LOADING_MS);
+        boolean showingResult = stage.isFinished() && now >= resultAt;
+
+        int slide = 0;
+        if (showingResult) {
+            long slideElapsed = now - resultAt - RELOAD_RESULT_MS;
+            if (slideElapsed >= RELOAD_SLIDE_MS) {
+                return;
+            }
+            slide = (int) ((RELOAD_POPUP_HEIGHT + RELOAD_POPUP_MARGIN) * Math.max(0, slideElapsed) / RELOAD_SLIDE_MS);
+        }
+
+        Stage displayedStage = showingResult ? stage : menu.reloadWorkStage();
+        Component label = switch (displayedStage) {
+            case COMPLETE -> text("reload_complete_with_time", numbers.format(menu.reloadElapsedMillis()));
+            case FAILED -> text("reload_incomplete");
+            default -> text("reloading");
+        };
+        int color = switch (displayedStage) {
+            case COMPLETE -> SUCCESS;
+            case FAILED -> ERROR;
+            default -> TEXT;
+        };
+        int x = RELOAD_POPUP_MARGIN;
+        int y = height - RELOAD_POPUP_HEIGHT - RELOAD_POPUP_MARGIN + slide;
+        int popupWidth = Math.min(Math.max(160, font.width(label) + 16), width - 2 * RELOAD_POPUP_MARGIN);
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, 300);
+        roundRect(graphics, x, y, popupWidth, RELOAD_POPUP_HEIGHT, 3, BORDER);
+        roundRect(graphics, x + 1, y + 1, popupWidth - 2, RELOAD_POPUP_HEIGHT - 2, 2, CARD);
+        graphics.drawString(font, fit(label, popupWidth - 16), x + 8, y + 6, color, false);
+
+        int barX = x + 8;
+        int barY = y + 19;
+        int barWidth = popupWidth - 16;
+        int totalSteps = Stage.COMPLETE.completedSteps();
+        int completedSteps = displayedStage == Stage.FAILED
+                ? menu.reloadWorkStage().completedSteps() : displayedStage.completedSteps();
+        graphics.fill(barX, barY, barX + barWidth, barY + 3, SLOT);
+        int filled = barWidth * completedSteps / totalSteps;
+        if (filled > 0) {
+            graphics.fill(barX, barY, barX + filled, barY + 3, showingResult ? color : ACCENT);
+        }
+        graphics.pose().popPose();
     }
 
     @Override

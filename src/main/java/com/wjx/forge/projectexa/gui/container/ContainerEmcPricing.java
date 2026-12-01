@@ -6,6 +6,8 @@ import com.wjx.forge.projectexa.commands.Permissions;
 import com.wjx.forge.projectexa.net.PacketHandler;
 import com.wjx.forge.projectexa.net.packets.to_client.PacketEmcPricingPage;
 import com.wjx.forge.projectexa.net.packets.to_client.PacketEmcPricingPreview;
+import com.wjx.forge.projectexa.net.packets.to_client.PacketEmcPricingReload;
+import com.wjx.forge.projectexa.net.packets.to_client.PacketEmcPricingReload.Stage;
 import com.wjx.forge.projectexa.registries.MenuTypes;
 import com.wjx.forge.projectexa.util.EmcResetPreview;
 import moze_intel.projecte.PEPermissions;
@@ -13,6 +15,7 @@ import moze_intel.projecte.api.nss.NSSItem;
 import moze_intel.projecte.api.nss.NormalizedSimpleStack;
 import moze_intel.projecte.api.proxy.IEMCProxy;
 import moze_intel.projecte.config.CustomEMCParser;
+import net.minecraft.Util;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -46,6 +49,10 @@ public final class ContainerEmcPricing extends ContainerBase {
     private List<Change> changes = List.of();
     private Component status = Component.empty();
     private PacketEmcPricingPreview receivedPreview;
+    private @Nullable Stage reloadStage;
+    private Stage reloadWorkStage = Stage.PREPARING;
+    private long reloadStageChangedAt;
+    private long reloadElapsedMillis;
     private NSSItem previewedItem;
     private long previewedPrice;
 
@@ -123,7 +130,7 @@ public final class ContainerEmcPricing extends ContainerBase {
 
     public void record(ServerPlayer player, ItemStack stack, long price, boolean reload, boolean reset) {
         if (stack.isEmpty() || price < 0) {
-            report(player, "invalid");
+            reportRecordFailure(player, "invalid", reload);
             return;
         }
 
@@ -131,19 +138,19 @@ public final class ContainerEmcPricing extends ContainerBase {
         NSSItem key = NSSItem.createItem(target.getItem(), target.getTag());
         String serialized = key.json();
         if (serialized.length() > MAX_ITEM_KEY_LENGTH) {
-            report(player, "invalid");
+            reportRecordFailure(player, "invalid", reload);
             return;
         }
 
         var pending = pending(player.server);
         PendingChange existing = pending.get(key);
         if (reset && !canReset(player)) {
-            report(player, "reset_denied");
+            reportRecordFailure(player, "reset_denied", reload);
             return;
         }
         if (reset && !(key.equals(previewedItem) && price == previewedPrice)
                 && !(existing != null && existing.change().reset() && price == existing.change().newPrice())) {
-            report(player, "reset_refresh");
+            reportRecordFailure(player, "reset_refresh", reload);
             return;
         }
         try {
@@ -160,7 +167,7 @@ public final class ContainerEmcPricing extends ContainerBase {
             pending.put(key, new PendingChange(new Change(target, oldPrice, price, reset), previousOverride));
         } catch (RuntimeException error) {
             Main.Logger.error("Could not record a custom EMC value", error);
-            report(player, "record_failed");
+            reportRecordFailure(player, "record_failed", reload);
             return;
         }
         if (reload) {
@@ -212,12 +219,12 @@ public final class ContainerEmcPricing extends ContainerBase {
     }
 
     public void reload(ServerPlayer player) {
-        boolean reloaded = CommandReloadEMC.reload(player.createCommandSourceStack().withSuppressedOutput()) != 0;
-        if (!reloaded || !pending(player.server).isEmpty()) {
-            report(player, "reload_failed");
-        } else {
-            report(player, "reloaded");
-        }
+        long elapsedMillis = CommandReloadEMC.reloadWithProgress(player.createCommandSourceStack().withSuppressedOutput(),
+                stage -> sendReloadStage(player, stage));
+        boolean applied = elapsedMillis >= 0 && pending(player.server).isEmpty();
+        report(player, applied ? "reloaded" : "reload_failed");
+        Stage result = applied ? Stage.COMPLETE : Stage.FAILED;
+        PacketHandler.sendTo(new PacketEmcPricingReload(containerId, result, applied ? elapsedMillis : 0), player);
     }
 
     public static void onReload(MinecraftServer server) {
@@ -250,6 +257,17 @@ public final class ContainerEmcPricing extends ContainerBase {
         showPage(player, page);
     }
 
+    private void reportRecordFailure(ServerPlayer player, String key, boolean reload) {
+        report(player, key);
+        if (reload) {
+            sendReloadStage(player, Stage.FAILED);
+        }
+    }
+
+    private void sendReloadStage(ServerPlayer player, Stage stage) {
+        PacketHandler.sendTo(new PacketEmcPricingReload(containerId, stage), player);
+    }
+
     private static Component message(String key) {
         return Component.translatable("gui.projectexa.emc_pricing." + key);
     }
@@ -269,6 +287,35 @@ public final class ContainerEmcPricing extends ContainerBase {
         PacketEmcPricingPreview result = receivedPreview;
         receivedPreview = null;
         return result;
+    }
+
+    public void acceptReloadStage(Stage stage, long elapsedMillis) {
+        reloadStage = stage;
+        reloadElapsedMillis = elapsedMillis;
+        reloadStageChangedAt = Util.getMillis();
+        if (!stage.isFinished()) {
+            reloadWorkStage = stage;
+        }
+    }
+
+    public @Nullable Stage reloadStage() {
+        return reloadStage;
+    }
+
+    public long reloadStageChangedAt() {
+        return reloadStageChangedAt;
+    }
+
+    public long reloadElapsedMillis() {
+        return reloadElapsedMillis;
+    }
+
+    public Stage reloadWorkStage() {
+        return reloadWorkStage;
+    }
+
+    public boolean isReloading() {
+        return reloadStage != null && !reloadStage.isFinished();
     }
 
     public int page() {

@@ -1,7 +1,10 @@
 package com.wjx.forge.projectexa.net.packets.to_server;
 
 import com.wjx.forge.projectexa.gui.container.ContainerEmcPricing;
+import com.wjx.forge.projectexa.net.PacketHandler;
 import com.wjx.forge.projectexa.net.packets.IPacket;
+import com.wjx.forge.projectexa.net.packets.to_client.PacketEmcPricingReload;
+import com.wjx.forge.projectexa.net.packets.to_client.PacketEmcPricingReload.Stage;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -39,7 +42,13 @@ public record PacketEmcPricingAction(int containerId, Action action, int page, I
     public void handle(NetworkEvent.Context context) {
         ServerPlayer player = context.getSender();
         if (player == null || !(player.containerMenu instanceof ContainerEmcPricing menu)
-                || menu.containerId != containerId || !menu.stillValid(player)) {
+                || menu.containerId != containerId) {
+            return;
+        }
+        if (!menu.stillValid(player)) {
+            if (action == Action.RELOAD || action == Action.RECORD_AND_RELOAD || action == Action.RESET_AND_RELOAD) {
+                PacketHandler.sendTo(new PacketEmcPricingReload(containerId, Stage.FAILED), player);
+            }
             return;
         }
         switch (action) {
