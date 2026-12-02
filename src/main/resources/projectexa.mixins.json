@@ -33,6 +33,7 @@
 		"TaczGunSmithTableScreenMixin"
 	],
 	"mixins": [
+		"Ae2StorageCountMixin",
 		"AlchemicalBagMixin",
 		"AlchemicalCollectionMixin",
 		"AlchemicalCollectionToggleMixin",
